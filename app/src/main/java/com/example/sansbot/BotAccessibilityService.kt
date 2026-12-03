@@ -25,7 +25,7 @@ class BotAccessibilityService : AccessibilityService() {
         return super.onUnbind(intent)
     }
 
-    fun tap(x: Float, y: Float, ms: Long = 60) {
+    fun tap(x: Float, y: Float, ms: Long = 100) {
         val p = Path().apply { moveTo(x, y) }
         val g = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(p, 0, ms)).build()
@@ -39,6 +39,16 @@ class BotAccessibilityService : AccessibilityService() {
             lineTo(Controls.JOY.first + dx * Controls.JOY_R,
                    Controls.JOY.second + dy * Controls.JOY_R)
         }
+        val g = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(p, 0, ms)).build()
+        dispatchGesture(g, null, null)
+    }
+
+    // Держим джойстик в направлении (dx, dy) ровно ms миллисекунд
+    fun hold(dx: Float, dy: Float, ms: Long) {
+        val x = Controls.JOY.first + dx * Controls.JOY_R * 0.9f
+        val y = Controls.JOY.second + dy * Controls.JOY_R * 0.9f
+        val p = Path().apply { moveTo(x, y); lineTo(x + 1f, y) }
         val g = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(p, 0, ms)).build()
         dispatchGesture(g, null, null)

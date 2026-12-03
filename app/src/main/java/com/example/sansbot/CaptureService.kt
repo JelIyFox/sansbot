@@ -5,16 +5,17 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Resources
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
-import android.os.Build
 import android.view.WindowManager
 
 class CaptureService : Service() {
@@ -52,9 +53,14 @@ class CaptureService : Service() {
             override fun onStop() { stopSelf() }
         }, Handler(Looper.getMainLooper()))
 
+        // Полный размер экрана, включая область панели навигации
         val dm = Resources.getSystem().displayMetrics
-        val w = maxOf(dm.widthPixels, dm.heightPixels)
-        val h = minOf(dm.widthPixels, dm.heightPixels)
+        val wm = getSystemService(WindowManager::class.java)
+        val real: Rect = if (Build.VERSION.SDK_INT >= 30) wm.maximumWindowMetrics.bounds
+                         else Rect(0, 0, dm.widthPixels, dm.heightPixels)
+        val w = maxOf(real.width(), real.height())
+        val h = minOf(real.width(), real.height())
+
         reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
         vd = projection?.createVirtualDisplay("cap", w, h, dm.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,

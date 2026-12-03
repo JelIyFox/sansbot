@@ -52,11 +52,11 @@ class MainActivity : Activity() {
                 }
             }
         }
-        btn("Тест кнопки X (через 5 сек)") {
+        btn("Тест Z → X (через 5 сек)") {
             val s = BotAccessibilityService.instance
-            Handler(Looper.getMainLooper()).postDelayed({
-                s?.tap(Controls.X.first, Controls.X.second)
-            }, 5000)
+            val h = Handler(Looper.getMainLooper())
+            h.postDelayed({ s?.tap(Controls.Z.first, Controls.Z.second) }, 5000)
+            h.postDelayed({ s?.tap(Controls.X.first, Controls.X.second) }, 6500)
         }
         btn("Обновить статус") { refresh() }
         btn("Остановить захват") {
