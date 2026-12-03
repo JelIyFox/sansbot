@@ -13,15 +13,20 @@ import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 
 class CaptureService : Service() {
     companion object {
         var running = false
         var lastInfo = "кадров нет"
+        var lastSoul = "сердце ещё не видели"
     }
     private var projection: MediaProjection? = null
     private var reader: ImageReader? = null
     private var vd: VirtualDisplay? = null
+    private var frames = 0
+    private var fps = 0
+    private var t0 = 0L
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -46,16 +51,42 @@ class CaptureService : Service() {
         }, Handler(Looper.getMainLooper()))
 
         val dm = Resources.getSystem().displayMetrics
-        val w = dm.widthPixels
-        val h = dm.heightPixels
+        val w = maxOf(dm.widthPixels, dm.heightPixels)
+        val h = minOf(dm.widthPixels, dm.heightPixels)
         reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
         vd = projection?.createVirtualDisplay("cap", w, h, dm.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             reader!!.surface, null, null)
+
         reader!!.setOnImageAvailableListener({ r ->
             val img = r.acquireLatestImage()
             if (img != null) {
-                lastInfo = "кадр ${img.width}x${img.height}"
+                val now = SystemClock.elapsedRealtime()
+                frames++
+                if (now - t0 >= 1000) { fps = frames; frames = 0; t0 = now }
+                lastInfo = "кадр ${img.width}x${img.height}, $fps кадр/с"
+
+                val plane = img.planes[0]
+                val buf = plane.buffer
+                val rs = plane.rowStride
+                val ps = plane.pixelStride
+                var sx = 0L
+                var sy = 0L
+                var cnt = 0
+                var y = 0
+                while (y < img.height) {
+                    var x = 0
+                    while (x < img.width) {
+                        val o = y * rs + x * ps
+                        val rr = buf.get(o).toInt() and 255
+                        val gg = buf.get(o + 1).toInt() and 255
+                        val bb = buf.get(o + 2).toInt() and 255
+                        if (rr > 220 && gg < 40 && bb < 40) { sx += x; sy += y; cnt++ }
+                        x += 3
+                    }
+                    y += 3
+                }
+                if (cnt > 3) lastSoul = "сердце: x=${sx / cnt}, y=${sy / cnt} (точек $cnt)"
                 img.close()
             }
         }, Handler(Looper.getMainLooper()))
