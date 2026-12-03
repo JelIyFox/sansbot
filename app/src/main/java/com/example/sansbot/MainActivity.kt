@@ -5,9 +5,12 @@ import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 class MainActivity : Activity() {
@@ -25,12 +28,11 @@ class MainActivity : Activity() {
         status = TextView(this)
         status.textSize = 18f
 
-        fun btn(t: String, f: () -> Unit): Button {
+        fun btn(t: String, f: () -> Unit) {
             val b = Button(this)
             b.text = t
             b.setOnClickListener { f() }
             root.addView(b)
-            return b
         }
         root.addView(status)
         btn("1. Специальные возможности") {
@@ -40,17 +42,30 @@ class MainActivity : Activity() {
             val mpm = getSystemService(MediaProjectionManager::class.java)
             startActivityForResult(mpm.createScreenCaptureIntent(), 100)
         }
-        btn("Тест: нажать в центр экрана") {
-            val dm = resources.displayMetrics
-            BotAccessibilityService.instance
-                ?.tap(dm.widthPixels / 2f, dm.heightPixels / 2f)
+        btn("Тест джойстика (через 5 сек)") {
+            val s = BotAccessibilityService.instance
+            val h = Handler(Looper.getMainLooper())
+            if (s != null) {
+                val dirs = listOf(1f, -1f, 1f, -1f)
+                dirs.forEachIndexed { i, d ->
+                    h.postDelayed({ s.joystick(d, 0f) }, 5000L + i * 1200L)
+                }
+            }
+        }
+        btn("Тест кнопки X (через 5 сек)") {
+            val s = BotAccessibilityService.instance
+            Handler(Looper.getMainLooper()).postDelayed({
+                s?.tap(Controls.X.first, Controls.X.second)
+            }, 5000)
         }
         btn("Обновить статус") { refresh() }
         btn("Остановить захват") {
             stopService(Intent(this, CaptureService::class.java))
             refresh()
         }
-        setContentView(root)
+        val sv = ScrollView(this)
+        sv.addView(root)
+        setContentView(sv)
         refresh()
     }
 
@@ -70,6 +85,6 @@ class MainActivity : Activity() {
     private fun refresh() {
         val acc = if (BotAccessibilityService.instance != null) "включена" else "выключена"
         val cap = if (CaptureService.running) CaptureService.lastInfo else "выключен"
-        status.text = "Служба нажатий: $acc\nЗахват экрана: $cap"
+        status.text = "Служба нажатий: $acc\nЗахват экрана: $cap\n${CaptureService.lastSoul}"
     }
 }
