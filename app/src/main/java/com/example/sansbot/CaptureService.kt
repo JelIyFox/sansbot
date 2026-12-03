@@ -29,6 +29,7 @@ class CaptureService : Service() {
     private var vd: VirtualDisplay? = null
     private var frames = 0
     private var fps = 0
+    private var maxFps = 0
     private var t0 = 0L
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -71,8 +72,13 @@ class CaptureService : Service() {
             if (img != null) {
                 val now = SystemClock.elapsedRealtime()
                 frames++
-                if (now - t0 >= 1000) { fps = frames; frames = 0; t0 = now }
-                lastInfo = "кадр ${img.width}x${img.height}, $fps кадр/с"
+                if (now - t0 >= 1000) {
+                    fps = frames
+                    frames = 0
+                    t0 = now
+                    if (fps > maxFps) maxFps = fps
+                }
+                lastInfo = "кадр ${img.width}x${img.height}, $fps кадр/с (макс. $maxFps)"
 
                 val plane = img.planes[0]
                 val buf = plane.buffer

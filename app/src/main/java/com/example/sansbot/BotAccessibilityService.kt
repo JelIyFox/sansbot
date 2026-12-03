@@ -6,12 +6,13 @@ import android.content.Intent
 import android.graphics.Path
 import android.view.accessibility.AccessibilityEvent
 
+// Координаты взяты со скриншота игры 2460x1080 (телефон держим в той же ориентации)
 object Controls {
-    val JOY = Pair(460f, 780f)
+    val JOY = Pair(565f, 780f)
     const val JOY_R = 200f
-    val Z = Pair(1625f, 870f)
-    val X = Pair(1800f, 770f)
-    val C = Pair(1985f, 685f)
+    val Z = Pair(1725f, 875f)
+    val X = Pair(1905f, 785f)
+    val C = Pair(2090f, 700f)
 }
 
 class BotAccessibilityService : AccessibilityService() {
