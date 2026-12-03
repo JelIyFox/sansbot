@@ -6,6 +6,14 @@ import android.content.Intent
 import android.graphics.Path
 import android.view.accessibility.AccessibilityEvent
 
+object Controls {
+    val JOY = Pair(460f, 780f)
+    const val JOY_R = 200f
+    val Z = Pair(1625f, 870f)
+    val X = Pair(1800f, 770f)
+    val C = Pair(1985f, 685f)
+}
+
 class BotAccessibilityService : AccessibilityService() {
     companion object { var instance: BotAccessibilityService? = null }
 
@@ -19,6 +27,18 @@ class BotAccessibilityService : AccessibilityService() {
 
     fun tap(x: Float, y: Float, ms: Long = 60) {
         val p = Path().apply { moveTo(x, y) }
+        val g = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(p, 0, ms)).build()
+        dispatchGesture(g, null, null)
+    }
+
+    // Тянем джойстик от центра в сторону (dx, dy), значения от -1 до 1
+    fun joystick(dx: Float, dy: Float, ms: Long = 800) {
+        val p = Path().apply {
+            moveTo(Controls.JOY.first, Controls.JOY.second)
+            lineTo(Controls.JOY.first + dx * Controls.JOY_R,
+                   Controls.JOY.second + dy * Controls.JOY_R)
+        }
         val g = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(p, 0, ms)).build()
         dispatchGesture(g, null, null)
