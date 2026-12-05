@@ -58,6 +58,14 @@ class MainActivity : Activity() {
             h.postDelayed({ s?.tap(Controls.Z.first, Controls.Z.second) }, 5000)
             h.postDelayed({ s?.tap(Controls.X.first, Controls.X.second) }, 6500)
         }
+        btn("Автопилот: идти к бою (через 5 сек)") {
+            Handler(Looper.getMainLooper()).postDelayed({
+                BotAccessibilityService.instance?.startWalk()
+            }, 5000)
+        }
+        btn("Стоп автопилот") {
+            BotAccessibilityService.instance?.stopWalk()
+        }
         btn("Обновить статус") { refresh() }
         btn("Остановить захват") {
             stopService(Intent(this, CaptureService::class.java))
@@ -85,6 +93,7 @@ class MainActivity : Activity() {
     private fun refresh() {
         val acc = if (BotAccessibilityService.instance != null) "включена" else "выключена"
         val cap = if (CaptureService.running) CaptureService.lastInfo else "выключен"
-        status.text = "Служба нажатий: $acc\nЗахват экрана: $cap\n${CaptureService.lastSoul}"
+        status.text = "Служба нажатий: $acc\nЗахват экрана: $cap\n" +
+            "${CaptureService.lastSoul}\n${CaptureService.battleInfo}"
     }
 }

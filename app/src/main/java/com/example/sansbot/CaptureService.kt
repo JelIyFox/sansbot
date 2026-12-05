@@ -23,6 +23,8 @@ class CaptureService : Service() {
         var running = false
         var lastInfo = "кадров нет"
         var lastSoul = "сердце ещё не видели"
+        @Volatile var inBattle = false
+        var battleInfo = "бой: нет данных"
     }
     private var projection: MediaProjection? = null
     private var reader: ImageReader? = null
@@ -87,6 +89,7 @@ class CaptureService : Service() {
                 var sx = 0L
                 var sy = 0L
                 var cnt = 0
+                var yel = 0
                 var y = 0
                 while (y < img.height) {
                     var x = 0
@@ -96,11 +99,16 @@ class CaptureService : Service() {
                         val gg = buf.get(o + 1).toInt() and 255
                         val bb = buf.get(o + 2).toInt() and 255
                         if (rr > 220 && gg < 40 && bb < 40) { sx += x; sy += y; cnt++ }
+                        // Жёлтая полоска здоровья внизу по центру: признак боя
+                        if (y in 860..980 && x in 1000..1500 &&
+                            rr > 240 && gg > 240 && bb < 60) yel++
                         x += 3
                     }
                     y += 3
                 }
                 if (cnt > 3) lastSoul = "сердце: x=${sx / cnt}, y=${sy / cnt} (точек $cnt)"
+                inBattle = yel > 150
+                battleInfo = "бой: ${if (inBattle) "да" else "нет"} (жёлтых $yel)"
                 img.close()
             }
         }, Handler(Looper.getMainLooper()))
@@ -110,6 +118,7 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         running = false
+        inBattle = false
         vd?.release()
         reader?.close()
         projection?.stop()

@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.graphics.Path
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 
 // Координаты взяты со скриншота игры 2460x1080 (телефон держим в той же ориентации)
@@ -18,10 +20,14 @@ object Controls {
 class BotAccessibilityService : AccessibilityService() {
     companion object { var instance: BotAccessibilityService? = null }
 
+    @Volatile var autoWalk = false
+    private val main = Handler(Looper.getMainLooper())
+
     override fun onServiceConnected() { instance = this }
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
     override fun onInterrupt() {}
     override fun onUnbind(intent: Intent?): Boolean {
+        autoWalk = false
         instance = null
         return super.onUnbind(intent)
     }
@@ -53,5 +59,36 @@ class BotAccessibilityService : AccessibilityService() {
         val g = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(p, 0, ms)).build()
         dispatchGesture(g, null, null)
+    }
+
+    // Автопилот до боя: держим вправо и нажимаем Z (пропуск диалогов),
+    // пока на экране не появится полоска здоровья боя
+    fun startWalk() {
+        if (autoWalk) return
+        autoWalk = true
+        walkStep()
+    }
+
+    fun stopWalk() { autoWalk = false }
+
+    private fun walkStep() {
+        if (!autoWalk) return
+        if (CaptureService.inBattle) { autoWalk = false; return }
+        val x = Controls.JOY.first + Controls.JOY_R * 0.9f
+        val y = Controls.JOY.second
+        val b = GestureDescription.Builder()
+        val holdPath = Path().apply { moveTo(x, y); lineTo(x + 1f, y) }
+        b.addStroke(GestureDescription.StrokeDescription(holdPath, 0, 1200))
+        for (t in listOf(0L, 400L, 800L)) {
+            val p = Path().apply { moveTo(Controls.Z.first, Controls.Z.second) }
+            b.addStroke(GestureDescription.StrokeDescription(p, t, 100))
+        }
+        val ok = dispatchGesture(b.build(), object : GestureResultCallback() {
+            override fun onCompleted(g: GestureDescription?) { walkStep() }
+            override fun onCancelled(g: GestureDescription?) {
+                main.postDelayed({ walkStep() }, 100)
+            }
+        }, null)
+        if (!ok) main.postDelayed({ walkStep() }, 300)
     }
 }
