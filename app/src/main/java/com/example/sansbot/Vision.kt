@@ -27,6 +27,8 @@ class Region {
 class VisionResult {
     var inBattle = false
     var hpBar = 0
+    var hpFrac = 0f   // доля здоровья (жёлтая + лиловая части полоски)
+    var krFrac = 0f   // доля лиловой части (KR)
     val white = Region()
     val blue = Region()
     val orange = Region()
@@ -39,12 +41,42 @@ class VisionResult {
     val lineX0 = IntArray(8)
     val lineX1 = IntArray(8)
 
+    // Профили по столбцам: для каждого класса (0 белое, 1 синее, 2 оранж., 3 зелёное)
+    // и каждого столбца шириной BW пикселей хранится верхняя и нижняя точка объектов
+    val profMin = Array(4) { IntArray(Vision.NB) { Int.MAX_VALUE } }
+    val profMax = Array(4) { IntArray(Vision.NB) { -1 } }
+
     fun reset() {
         inBattle = false
         hpBar = 0
+        hpFrac = 0f
+        krFrac = 0f
         white.reset(); blue.reset(); orange.reset()
         soulMode = "нет"; soulX = 0; soulY = 0; soulN = 0
         nLines = 0
+        for (c in 0 until 4) {
+            profMin[c].fill(Int.MAX_VALUE)
+            profMax[c].fill(-1)
+        }
+    }
+
+    fun prof(c: Int, fx: Int, fy: Int) {
+        if (fx < Vision.X0) return
+        val i = (fx - Vision.X0) / Vision.BW
+        if (i >= Vision.NB) return
+        if (fy < profMin[c][i]) profMin[c][i] = fy
+        if (fy > profMax[c][i]) profMax[c][i] = fy
+    }
+
+    fun profile(c: Int): String {
+        val sb = StringBuilder()
+        for (i in 0 until Vision.NB) {
+            if (profMax[c][i] >= 0) {
+                sb.append(i).append(':').append(profMin[c][i]).append('-')
+                    .append(profMax[c][i]).append(' ')
+            }
+        }
+        return sb.toString().trim()
     }
 
     fun summary(): String {
@@ -67,6 +99,10 @@ class VisionResult {
 object Vision {
     // Захват идёт в уменьшенном размере: кадр = экран / S
     const val S = 2
+    // Профили столбцов: начало по x, ширина столбца и их количество
+    const val X0 = 600
+    const val BW = 12
+    const val NB = 114
 
     fun analyze(b: ByteArray, rs: Int, ps: Int, r: VisionResult) {
         r.reset()
@@ -87,6 +123,26 @@ object Vision {
         r.hpBar = bar
         r.inBattle = bar > 1000
         if (!r.inBattle) return
+
+        // 1b. Здоровье и KR: по средней строке полоски
+        var yel = 0
+        var mag = 0
+        var lost = 0
+        val my = 922 / S
+        for (x in (1133 / S)..(1383 / S)) {
+            val o = my * rs + x * ps
+            val rr = b[o].toInt() and 255
+            val gg = b[o + 1].toInt() and 255
+            val bb = b[o + 2].toInt() and 255
+            if (rr > 200 && gg > 200 && bb < 80) yel++
+            else if (rr > 200 && gg < 60 && bb > 200) mag++
+            else if (rr in 140..215 && gg < 40 && bb < 40) lost++
+        }
+        val tot = yel + mag + lost
+        if (tot > 0) {
+            r.hpFrac = (yel + mag).toFloat() / tot
+            r.krFrac = mag.toFloat() / tot
+        }
 
         // 2. Арена: душа, опасные объекты, платформы
         var redN = 0; var redX = 0L; var redY = 0L
@@ -110,6 +166,7 @@ object Vision {
                     green++
                     if (fx < gx0) gx0 = fx
                     if (fx > gx1) gx1 = fx
+                    r.prof(3, fx, fy)
                     continue
                 }
                 if (fx < 857 || fx > 1700) continue
@@ -127,10 +184,13 @@ object Vision {
                 if (fx in 872..1685 && fy in 577..860) {
                     if (rr > 225 && gg > 225 && bb > 225) {
                         r.white.add(fx, fy)
+                        r.prof(0, fx, fy)
                     } else if (rr < 70 && gg in 120..215 && bb > 190) {
                         r.blue.add(fx, fy)
+                        r.prof(1, fx, fy)
                     } else if (rr > 220 && gg in 100..190 && bb < 90) {
                         r.orange.add(fx, fy)
+                        r.prof(2, fx, fy)
                     }
                 }
             }

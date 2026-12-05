@@ -66,6 +66,26 @@ class MainActivity : Activity() {
         btn("Стоп автопилот") {
             BotAccessibilityService.instance?.stopWalk()
         }
+        btn("Запись боя: старт") {
+            Recorder.start()
+            Recorder.add("# F,t_мс,hp,kr,режим,sx,sy,sn | W белое | B синее | O оранж. | G зелёное;" +
+                " профиль: столбец:ymin-ymax, столбец=(x-600)/12; A=действие; C=шаг калибровки")
+            refresh()
+        }
+        btn("Запись боя: стоп и сохранить в Загрузки") {
+            Thread {
+                Recorder.stopAndSave(this)
+                runOnUiThread { refresh() }
+            }.start()
+        }
+        btn("Калибровка (через 5 сек)") {
+            Handler(Looper.getMainLooper()).postDelayed({
+                BotAccessibilityService.instance?.startCalib()
+            }, 5000)
+        }
+        btn("Стоп калибровка") {
+            BotAccessibilityService.instance?.stopCalib()
+        }
         btn("Обновить статус") { refresh() }
         btn("Остановить захват") {
             stopService(Intent(this, CaptureService::class.java))
@@ -93,7 +113,10 @@ class MainActivity : Activity() {
     private fun refresh() {
         val acc = if (BotAccessibilityService.instance != null) "включена" else "выключена"
         val cap = if (CaptureService.running) CaptureService.lastInfo else "выключен"
+        val rec = if (Recorder.active) "идёт, строк: ${Recorder.lines}" else "не идёт"
+        val cal = if (BotAccessibilityService.instance?.calib == true) "идёт" else "выкл."
         status.text = "Служба нажатий: $acc\nЗахват экрана: $cap\n" +
+            "Запись: $rec\nПоследний файл: ${Recorder.lastSaved}\nКалибровка: $cal\n" +
             "${CaptureService.lastSoul}\n${CaptureService.battleInfo}"
     }
 }

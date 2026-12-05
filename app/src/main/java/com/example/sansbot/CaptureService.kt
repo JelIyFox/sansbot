@@ -25,6 +25,7 @@ class CaptureService : Service() {
         var lastInfo = "кадров нет"
         var lastSoul = "душу ещё не видели"
         @Volatile var inBattle = false
+        @Volatile var soulMode = "нет"
         var battleInfo = "бой: нет данных"
     }
     private var projection: MediaProjection? = null
@@ -35,6 +36,7 @@ class CaptureService : Service() {
     private var bytes = ByteArray(0)
     private val res = VisionResult()
     private var lastBattleSummary = "в бою ещё не были"
+    private var lastLogT = 0L
 
     // Накопительная статистика за весь бой: что и в скольких кадрах бот видел
     private var battleFrames = 0
@@ -46,6 +48,8 @@ class CaptureService : Service() {
     private var lastBlue = "ещё не видел"
     private var lastOrange = "ещё не видел"
     private var lastPlat = "ещё не видел"
+    private var lastHp = 0
+    private var lastKr = 0
 
     private var frames = 0
     private var fps = 0
@@ -127,6 +131,7 @@ class CaptureService : Service() {
                     if (res.inBattle && fps > maxBattleFps) maxBattleFps = fps
                 }
                 inBattle = res.inBattle
+                soulMode = res.soulMode
                 lastInfo = "кадр ${iw}x${ih} (1/${Vision.S}), $fps кадр/с " +
                     "(макс. $maxFps, в бою $maxBattleFps), обработка $procMs мс"
                 if (res.soulN > 0) {
@@ -135,6 +140,8 @@ class CaptureService : Service() {
 
                 if (res.inBattle) {
                     battleFrames++
+                    lastHp = Math.round(res.hpFrac * 92)
+                    lastKr = Math.round(res.krFrac * 92)
                     if (res.blue.n >= 6) {
                         blueFrames++
                         if (res.blue.n > maxBlue) maxBlue = res.blue.n
@@ -154,8 +161,18 @@ class CaptureService : Service() {
                         lastPlat = sb.toString()
                     }
                     lastBattleSummary = res.summary()
+
+                    // запись кадра в лог (не чаще раза в 15 мс)
+                    if (Recorder.active && now - lastLogT >= 15) {
+                        lastLogT = now
+                        Recorder.add(
+                            "F,$now,$lastHp,$lastKr,${res.soulMode},${res.soulX},${res.soulY}," +
+                            "${res.soulN}|W ${res.profile(0)}|B ${res.profile(1)}" +
+                            "|O ${res.profile(2)}|G ${res.profile(3)}")
+                    }
                 }
                 battleInfo = "бой: ${if (res.inBattle) "да" else "нет"} (полоска ${res.hpBar})\n" +
+                    "здоровье: $lastHp из 92, KR: $lastKr\n" +
                     "кадров боя всего: $battleFrames\n" +
                     "синее: в $blueFrames кадрах (макс. $maxBlue px), последнее: $lastBlue\n" +
                     "оранж.: в $orangeFrames кадрах (макс. $maxOrange px), последнее: $lastOrange\n" +
@@ -170,6 +187,7 @@ class CaptureService : Service() {
     override fun onDestroy() {
         running = false
         inBattle = false
+        soulMode = "нет"
         vd?.release()
         reader?.close()
         projection?.stop()

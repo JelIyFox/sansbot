@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 
 // Координаты взяты со скриншота игры 2460x1080 (телефон держим в той же ориентации)
@@ -17,22 +18,38 @@ object Controls {
     val C = Pair(2090f, 700f)
 }
 
+class Act(val name: String, val dx: Float, val dy: Float, val ms: Long)
+
 class BotAccessibilityService : AccessibilityService() {
     companion object { var instance: BotAccessibilityService? = null }
 
     @Volatile var autoWalk = false
+    @Volatile var calib = false
+    private var calibIdx = 0
     private val main = Handler(Looper.getMainLooper())
+
+    // Сценарий калибровки: движение для красной души, прыжки для синей
+    private val redSeq = listOf(
+        Act("L300", -1f, 0f, 300), Act("R300", 1f, 0f, 300),
+        Act("U300", 0f, -1f, 300), Act("D300", 0f, 1f, 300),
+        Act("L150", -1f, 0f, 150), Act("R150", 1f, 0f, 150))
+    private val blueSeq = listOf(
+        Act("U100", 0f, -1f, 100), Act("U200", 0f, -1f, 200),
+        Act("U300", 0f, -1f, 300), Act("U450", 0f, -1f, 450),
+        Act("L300", -1f, 0f, 300), Act("R300", 1f, 0f, 300))
 
     override fun onServiceConnected() { instance = this }
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
     override fun onInterrupt() {}
     override fun onUnbind(intent: Intent?): Boolean {
         autoWalk = false
+        calib = false
         instance = null
         return super.onUnbind(intent)
     }
 
     fun tap(x: Float, y: Float, ms: Long = 100) {
+        Recorder.add("A,${SystemClock.elapsedRealtime()},tap,${x.toInt()},${y.toInt()},$ms")
         val p = Path().apply { moveTo(x, y) }
         val g = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(p, 0, ms)).build()
@@ -53,6 +70,7 @@ class BotAccessibilityService : AccessibilityService() {
 
     // Держим джойстик в направлении (dx, dy) ровно ms миллисекунд
     fun hold(dx: Float, dy: Float, ms: Long) {
+        Recorder.add("A,${SystemClock.elapsedRealtime()},hold,$dx,$dy,$ms")
         val x = Controls.JOY.first + dx * Controls.JOY_R * 0.9f
         val y = Controls.JOY.second + dy * Controls.JOY_R * 0.9f
         val p = Path().apply { moveTo(x, y); lineTo(x + 1f, y) }
@@ -90,5 +108,35 @@ class BotAccessibilityService : AccessibilityService() {
             }
         }, null)
         if (!ok) main.postDelayed({ walkStep() }, 300)
+    }
+
+    // Калибровка: в бою выполняем заранее заданные движения, чтобы по записи
+    // измерить скорость души и высоту прыжков; в меню жмём Z, чтобы шли ходы
+    fun startCalib() {
+        if (calib) return
+        calib = true
+        calibIdx = 0
+        calibTick()
+    }
+
+    fun stopCalib() { calib = false }
+
+    private fun calibTick() {
+        if (!calib) return
+        if (!CaptureService.inBattle) {
+            main.postDelayed({ calibTick() }, 200)
+            return
+        }
+        if (CaptureService.soulMode == "нет") {
+            tap(Controls.Z.first, Controls.Z.second)
+            main.postDelayed({ calibTick() }, 700)
+            return
+        }
+        val seq = if (CaptureService.soulMode == "синяя") blueSeq else redSeq
+        val a = seq[calibIdx % seq.size]
+        calibIdx++
+        Recorder.add("C,${SystemClock.elapsedRealtime()},${CaptureService.soulMode},${a.name}")
+        hold(a.dx, a.dy, a.ms)
+        main.postDelayed({ calibTick() }, a.ms + 900)
     }
 }
