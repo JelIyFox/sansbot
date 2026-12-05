@@ -36,6 +36,17 @@ class CaptureService : Service() {
     private val res = VisionResult()
     private var lastBattleSummary = "в бою ещё не были"
 
+    // Накопительная статистика за весь бой: что и в скольких кадрах бот видел
+    private var battleFrames = 0
+    private var blueFrames = 0
+    private var orangeFrames = 0
+    private var platFrames = 0
+    private var maxBlue = 0
+    private var maxOrange = 0
+    private var lastBlue = "ещё не видел"
+    private var lastOrange = "ещё не видел"
+    private var lastPlat = "ещё не видел"
+
     private var frames = 0
     private var fps = 0
     private var maxFps = 0
@@ -121,9 +132,35 @@ class CaptureService : Service() {
                 if (res.soulN > 0) {
                     lastSoul = "душа: ${res.soulMode} x=${res.soulX}, y=${res.soulY} (${res.soulN} px)"
                 }
-                if (res.inBattle) lastBattleSummary = res.summary()
+
+                if (res.inBattle) {
+                    battleFrames++
+                    if (res.blue.n >= 6) {
+                        blueFrames++
+                        if (res.blue.n > maxBlue) maxBlue = res.blue.n
+                        lastBlue = res.blue.text()
+                    }
+                    if (res.orange.n >= 6) {
+                        orangeFrames++
+                        if (res.orange.n > maxOrange) maxOrange = res.orange.n
+                        lastOrange = res.orange.text()
+                    }
+                    if (res.nLines > 0) {
+                        platFrames++
+                        val sb = StringBuilder()
+                        for (i in 0 until res.nLines) {
+                            sb.append("y=${res.lineY[i]} x ${res.lineX0[i]}-${res.lineX1[i]}; ")
+                        }
+                        lastPlat = sb.toString()
+                    }
+                    lastBattleSummary = res.summary()
+                }
                 battleInfo = "бой: ${if (res.inBattle) "да" else "нет"} (полоска ${res.hpBar})\n" +
-                    "последний кадр боя:\n$lastBattleSummary"
+                    "кадров боя всего: $battleFrames\n" +
+                    "синее: в $blueFrames кадрах (макс. $maxBlue px), последнее: $lastBlue\n" +
+                    "оранж.: в $orangeFrames кадрах (макс. $maxOrange px), последнее: $lastOrange\n" +
+                    "платформы: в $platFrames кадрах, последние: $lastPlat\n" +
+                    "--- последний кадр боя ---\n$lastBattleSummary"
             }
         }, vHandler)
         running = true
