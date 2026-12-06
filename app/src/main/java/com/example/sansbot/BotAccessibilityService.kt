@@ -25,7 +25,9 @@ class BotAccessibilityService : AccessibilityService() {
 
     @Volatile var autoWalk = false
     @Volatile var calib = false
+    @Volatile var session = false
     private var calibIdx = 0
+    private var notBattleSince = 0L
     private val main = Handler(Looper.getMainLooper())
 
     // Сценарий калибровки: движение для красной души, прыжки для синей
@@ -44,6 +46,7 @@ class BotAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         autoWalk = false
         calib = false
+        session = false
         instance = null
         return super.onUnbind(intent)
     }
@@ -79,8 +82,8 @@ class BotAccessibilityService : AccessibilityService() {
         dispatchGesture(g, null, null)
     }
 
-    // Автопилот до боя: держим вправо и нажимаем Z (пропуск диалогов),
-    // пока на экране не появится полоска здоровья боя
+    // Автопилот до боя: держим вправо и нажимаем Z (пропуск диалогов и экрана
+    // поражения), пока на экране не появится полоска здоровья боя
     fun startWalk() {
         if (autoWalk) return
         autoWalk = true
@@ -132,11 +135,54 @@ class BotAccessibilityService : AccessibilityService() {
             main.postDelayed({ calibTick() }, 700)
             return
         }
-        val seq = if (CaptureService.soulMode == "синяя") blueSeq else redSeq
+        val blue = CaptureService.soulMode == "синяя"
+        // Прыжки меряем только в чистый момент: душа стоит на полу, платформ нет
+        if (blue && (CaptureService.soulY < 840 || CaptureService.nPlat > 0)) {
+            main.postDelayed({ calibTick() }, 150)
+            return
+        }
+        val seq = if (blue) blueSeq else redSeq
         val a = seq[calibIdx % seq.size]
         calibIdx++
         Recorder.add("C,${SystemClock.elapsedRealtime()},${CaptureService.soulMode},${a.name}")
         hold(a.dx, a.dy, a.ms)
         main.postDelayed({ calibTick() }, a.ms + 900)
+    }
+
+    // Сессия: всё делается автоматически. Не в бою: идём к Сансу и жмём Z
+    // (в том числе на экране поражения). В бою: калибровка. Лог сохраняется сам.
+    fun startSession() {
+        if (session) return
+        session = true
+        notBattleSince = SystemClock.elapsedRealtime()
+        if (!Recorder.active) {
+            Recorder.start()
+            Recorder.add(Recorder.HEADER)
+        }
+        startCalib()
+        sessionTick()
+    }
+
+    fun stopSession() {
+        session = false
+        stopWalk()
+        stopCalib()
+    }
+
+    private fun sessionTick() {
+        if (!session) return
+        val now = SystemClock.elapsedRealtime()
+        if (CaptureService.inBattle) {
+            notBattleSince = now
+        } else if (now - notBattleSince > 2000 && !autoWalk) {
+            startWalk()
+        }
+        // автосохранение лога, когда он вырос
+        if (Recorder.active && Recorder.size() > 5_000_000) {
+            Recorder.stopAndSave(this)
+            Recorder.start()
+            Recorder.add(Recorder.HEADER)
+        }
+        main.postDelayed({ sessionTick() }, 500)
     }
 }

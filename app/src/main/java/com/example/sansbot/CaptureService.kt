@@ -26,6 +26,8 @@ class CaptureService : Service() {
         var lastSoul = "душу ещё не видели"
         @Volatile var inBattle = false
         @Volatile var soulMode = "нет"
+        @Volatile var soulY = 0
+        @Volatile var nPlat = 0
         var battleInfo = "бой: нет данных"
     }
     private var projection: MediaProjection? = null
@@ -132,6 +134,8 @@ class CaptureService : Service() {
                 }
                 inBattle = res.inBattle
                 soulMode = res.soulMode
+                soulY = if (res.soulN > 0) res.soulY else 0
+                nPlat = res.nLines
                 lastInfo = "кадр ${iw}x${ih} (1/${Vision.S}), $fps кадр/с " +
                     "(макс. $maxFps, в бою $maxBattleFps), обработка $procMs мс"
                 if (res.soulN > 0) {
@@ -188,6 +192,8 @@ class CaptureService : Service() {
         running = false
         inBattle = false
         soulMode = "нет"
+        soulY = 0
+        nPlat = 0
         vd?.release()
         reader?.close()
         projection?.stop()

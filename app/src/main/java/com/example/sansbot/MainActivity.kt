@@ -42,6 +42,19 @@ class MainActivity : Activity() {
             val mpm = getSystemService(MediaProjectionManager::class.java)
             startActivityForResult(mpm.createScreenCaptureIntent(), 100)
         }
+        btn("СЕССИЯ: всё автоматически (через 5 сек)") {
+            Handler(Looper.getMainLooper()).postDelayed({
+                BotAccessibilityService.instance?.startSession()
+            }, 5000)
+            refresh()
+        }
+        btn("СЕССИЯ: стоп и сохранить лог") {
+            BotAccessibilityService.instance?.stopSession()
+            Thread {
+                Recorder.stopAndSave(this)
+                runOnUiThread { refresh() }
+            }.start()
+        }
         btn("Тест джойстика (через 5 сек)") {
             val s = BotAccessibilityService.instance
             val h = Handler(Looper.getMainLooper())
@@ -68,8 +81,7 @@ class MainActivity : Activity() {
         }
         btn("Запись боя: старт") {
             Recorder.start()
-            Recorder.add("# F,t_мс,hp,kr,режим,sx,sy,sn | W белое | B синее | O оранж. | G зелёное;" +
-                " профиль: столбец:ymin-ymax, столбец=(x-600)/12; A=действие; C=шаг калибровки")
+            Recorder.add(Recorder.HEADER)
             refresh()
         }
         btn("Запись боя: стоп и сохранить в Загрузки") {
@@ -111,12 +123,14 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        val acc = if (BotAccessibilityService.instance != null) "включена" else "выключена"
+        val svc = BotAccessibilityService.instance
+        val acc = if (svc != null) "включена" else "выключена"
         val cap = if (CaptureService.running) CaptureService.lastInfo else "выключен"
         val rec = if (Recorder.active) "идёт, строк: ${Recorder.lines}" else "не идёт"
-        val cal = if (BotAccessibilityService.instance?.calib == true) "идёт" else "выкл."
+        val cal = if (svc?.calib == true) "идёт" else "выкл."
+        val ses = if (svc?.session == true) "идёт" else "выкл."
         status.text = "Служба нажатий: $acc\nЗахват экрана: $cap\n" +
-            "Запись: $rec\nПоследний файл: ${Recorder.lastSaved}\nКалибровка: $cal\n" +
-            "${CaptureService.lastSoul}\n${CaptureService.battleInfo}"
+            "Сессия: $ses\nЗапись: $rec\nПоследний файл: ${Recorder.lastSaved}\n" +
+            "Калибровка: $cal\n${CaptureService.lastSoul}\n${CaptureService.battleInfo}"
     }
 }

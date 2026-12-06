@@ -9,6 +9,9 @@ import java.io.File
 
 // Запись боя в текстовый файл: положение души, объекты, здоровье и действия бота
 object Recorder {
+    const val HEADER = "# F,t_мс,hp,kr,режим,sx,sy,sn | W белое | B синее | O оранж. | G зелёное;" +
+        " профиль: столбец:ymin-ymax, столбец=(x-600)/12; A=действие; C=шаг калибровки"
+
     @Volatile var active = false
     @Volatile var lines = 0
     @Volatile var lastSaved = "ещё не сохраняли"
@@ -21,6 +24,9 @@ object Recorder {
         lines = 0
         active = true
     }
+
+    @Synchronized
+    fun size(): Int = sb.length
 
     @Synchronized
     fun add(s: String) {
