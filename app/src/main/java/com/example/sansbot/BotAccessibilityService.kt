@@ -27,6 +27,8 @@ class BotAccessibilityService : AccessibilityService() {
     @Volatile var calib = false
     @Volatile var session = false
     private var calibIdx = 0
+    private var menuTicks = 0
+    private var lastReset = 0L
     private var notBattleSince = 0L
     private val main = Handler(Looper.getMainLooper())
 
@@ -82,6 +84,25 @@ class BotAccessibilityService : AccessibilityService() {
         dispatchGesture(g, null, null)
     }
 
+    // Вернуть курсор меню боя на «БИТВА»: закрыть подменю кнопкой X и держать влево.
+    // Новый жест заодно обрывает любой ещё идущий жест (например, ходьбу вправо).
+    fun menuReset() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastReset < 2500) return
+        lastReset = now
+        Recorder.add("A,$now,menuReset")
+        val lx = Controls.JOY.first - Controls.JOY_R * 0.9f
+        val ly = Controls.JOY.second
+        val b = GestureDescription.Builder()
+        val holdPath = Path().apply { moveTo(lx, ly); lineTo(lx - 1f, ly) }
+        b.addStroke(GestureDescription.StrokeDescription(holdPath, 0, 1500))
+        for (t in listOf(0L, 400L, 800L)) {
+            val p = Path().apply { moveTo(Controls.X.first, Controls.X.second) }
+            b.addStroke(GestureDescription.StrokeDescription(p, t, 100))
+        }
+        dispatchGesture(b.build(), null, null)
+    }
+
     // Автопилот до боя: держим вправо и нажимаем Z (пропуск диалогов и экрана
     // поражения), пока на экране не появится полоска здоровья боя
     fun startWalk() {
@@ -94,7 +115,12 @@ class BotAccessibilityService : AccessibilityService() {
 
     private fun walkStep() {
         if (!autoWalk) return
-        if (CaptureService.inBattle) { autoWalk = false; return }
+        if (CaptureService.inBattle) {
+            // бой начался: прекращаем ходьбу и возвращаем курсор меню на «БИТВА»
+            autoWalk = false
+            if (CaptureService.soulMode == "нет") menuReset()
+            return
+        }
         val x = Controls.JOY.first + Controls.JOY_R * 0.9f
         val y = Controls.JOY.second
         val b = GestureDescription.Builder()
@@ -119,6 +145,7 @@ class BotAccessibilityService : AccessibilityService() {
         if (calib) return
         calib = true
         calibIdx = 0
+        menuTicks = 0
         calibTick()
     }
 
@@ -127,14 +154,24 @@ class BotAccessibilityService : AccessibilityService() {
     private fun calibTick() {
         if (!calib) return
         if (!CaptureService.inBattle) {
+            menuTicks = 0
             main.postDelayed({ calibTick() }, 200)
             return
         }
         if (CaptureService.soulMode == "нет") {
+            // Меню или диалог. В начале и затем примерно каждые 8 секунд без атаки
+            // возвращаем курсор на «БИТВА», в остальное время жмём Z
+            menuTicks++
+            if (menuTicks % 12 == 1) {
+                menuReset()
+                main.postDelayed({ calibTick() }, 1700)
+                return
+            }
             tap(Controls.Z.first, Controls.Z.second)
             main.postDelayed({ calibTick() }, 700)
             return
         }
+        menuTicks = 0
         val blue = CaptureService.soulMode == "синяя"
         // Прыжки меряем только в чистый момент: душа стоит на полу, платформ нет
         if (blue && (CaptureService.soulY < 840 || CaptureService.nPlat > 0)) {
